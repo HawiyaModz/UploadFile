@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PustakaFile — Perpustakaan File & APK</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    :root {
+      --blue: #42A5F5;
+      --blue-dark: #1E88E5;
+      --blue-soft: #EAF5FF;
+      --bg: #F8FBFF;
+      --navy: #172B4D;
+    }
+    body {
+      background: var(--bg);
+      color: var(--navy);
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <!-- FULL-SCREEN LOGIN GATE -->
+  <div id="loginGate" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-b from-[#EAF5FF] to-[#F8FBFF]">
+    <div class="w-full max-w-sm bg-white border border-blue-100 rounded-2xl shadow-sm p-6 space-y-5">
+      <div class="text-center space-y-1">
+        <div class="mx-auto w-12 h-12 rounded-xl bg-[#42A5F5] text-white flex items-center justify-center font-bold text-lg">PF</div>
+        <h1 class="text-xl font-bold text-[#172B4D]">PustakaFile</h1>
+        <p class="text-xs text-slate-500">Masuk untuk mengelola perpustakaan file & APK</p>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Username</label>
+          <input id="loginUser" type="text" autocomplete="username" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#42A5F5] text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Password</label>
+          <div class="relative">
+            <input id="loginPass" type="password" autocomplete="current-password" class="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-slate-200 focus:outline-none focus:border-[#42A5F5] text-sm" />
+            <button type="button" onclick="togglePass()" class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500">Lihat</button>
+          </div>
+        </div>
+        <p id="loginError" class="text-xs text-red-600 hidden"></p>
+        <button type="button" onclick="doLogin()" class="w-full py-2.5 rounded-xl bg-[#42A5F5] hover:bg-[#1E88E5] text-white font-semibold text-sm transition">
+          Masuk
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN DASHBOARD -->
+  <div id="appShell" class="hidden min-h-screen flex flex-col">
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-blue-100">
+      <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-lg bg-[#42A5F5] text-white flex items-center justify-center font-bold">PF</div>
+          <div>
+            <div class="font-bold text-sm leading-tight">PustakaFile</div>
+            <div id="syncBadge" class="text-[11px] text-slate-500">Mode: Server Vercel (/api)</div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="syncFromServer(true)" class="px-3 py-2 rounded-xl bg-[#EAF5FF] text-[#172B4D] text-xs font-semibold hover:bg-blue-100">Sync</button>
+          <button type="button" onclick="openUploadModal(null)" class="px-3 py-2 rounded-xl bg-[#42A5F5] text-white text-xs font-semibold hover:bg-[#1E88E5]">Upload File</button>
+          <button type="button" onclick="openConfigModal()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold hover:bg-slate-50">GitHub & Vercel</button>
+          <button type="button" onclick="doLogout()" class="px-3 py-2 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50">Logout</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6 space-y-5">
+      <div class="flex flex-col sm:flex-row gap-3">
+        <input id="searchInput" type="text" oninput="renderFiles()" placeholder="Cari nama file, APK, atau versi..." class="flex-1 px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm focus:outline-none focus:border-[#42A5F5]" />
+        <select id="categoryFilter" onchange="renderFiles()" class="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm">
+          <option value="ALL">Semua Kategori</option>
+          <option value="APK">APK</option>
+          <option value="Media">Media</option>
+          <option value="Archive">Archive</option>
+          <option value="Document">Document</option>
+        </select>
+      </div>
+
+      <div id="statusBanner" class="hidden text-xs px-4 py-2.5 rounded-xl border"></div>
+      <div id="fileGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </main>
+  </div>
+
+  <!-- MODAL UPLOAD / UPDATE (TAUTAN TETAP) -->
+  <div id="uploadModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+    <div class="w-full max-w-lg bg-white rounded-2xl border border-blue-100 p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 id="uploadModalTitle" class="font-bold text-base">Upload File Baru</h2>
+          <p id="uploadModalSub" class="text-xs text-slate-500">Simpan permanen via Vercel /api/upload & manifest.json</p>
+        </div>
+        <button type="button" onclick="closeUploadModal()" class="text-slate-400 hover:text-slate-700 text-lg">✕</button>
+      </div>
+
+      <div id="fixedLinkBox" class="hidden p-3 rounded-xl bg-[#EAF5FF] border border-blue-200 space-y-1">
+        <div class="text-[11px] font-semibold text-[#1E88E5]">TAUTAN TETAP (TIDAK BERUBAH)</div>
+        <input id="fixedLinkInput" type="text" readonly class="w-full text-xs bg-white px-2.5 py-1.5 rounded-lg border border-blue-100 text-slate-700" />
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Jalur Upload</label>
+          <select id="uploadTransport" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+            <option value="server">Server Vercel (/api/upload) — Disarankan</option>
+            <option value="direct">Direct GitHub API (pakai PAT di modal)</option>
+            <option value="demo">Demo Lokal (tidak permanen)</option>
+          </select>
+        </div>
+
+        <label class="block border-2 border-dashed border-blue-200 rounded-xl p-4 text-center cursor-pointer hover:bg-[#EAF5FF]/50">
+          <input id="fileInput" type="file" class="hidden" onchange="onFilePicked()" />
+          <div id="pickedLabel" class="text-sm font-semibold text-[#172B4D]">Pilih File / APK</div>
+          <div class="text-xs text-slate-500 mt-0.5">APK, ZIP, JPG, PNG, PDF, MP4</div>
+        </label>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Nama Tampilan</label>
+            <input id="fileNameInput" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Versi</label>
+            <input id="fileVersionInput" type="text" value="v1.0" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Kategori</label>
+          <select id="fileCategoryInput" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+            <option value="APK">APK</option>
+            <option value="Media">Media</option>
+            <option value="Archive">Archive</option>
+            <option value="Document">Document</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Deskripsi / Catatan</label>
+          <textarea id="fileDescInput" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"></textarea>
+        </div>
+
+        <div id="uploadLog" class="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-2.5 hidden break-all"></div>
+
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" onclick="closeUploadModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold">Batal</button>
+          <button id="submitUploadBtn" type="button" onclick="submitUpload()" class="px-4 py-2 rounded-xl bg-[#42A5F5] text-white text-xs font-semibold hover:bg-[#1E88E5]">Upload File</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL KONFIGURASI GITHUB & VERCEL -->
+  <div id="configModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white rounded-2xl border border-blue-100 p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="font-bold text-base">Pengaturan GitHub & Vercel</h2>
+        <button type="button" onclick="closeConfigModal()" class="text-slate-400 hover:text-slate-700 text-lg">✕</button>
+      </div>
+
+      <div class="space-y-3 text-sm">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Username / Owner</label>
+          <input id="cfgOwner" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-200" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Repository</label>
+          <input id="cfgRepo" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-200" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Branch</label>
+            <input id="cfgBranch" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-200" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Folder</label>
+            <input id="cfgFolder" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-200" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">PAT Opsional (hanya jika pakai Direct GitHub API)</label>
+          <input id="cfgToken" type="password" class="w-full px-3 py-2 rounded-xl border border-slate-200" />
+        </div>
+        <div id="cfgTestResult" class="text-xs rounded-xl p-2.5 bg-slate-50 border border-slate-200 hidden break-all"></div>
+      </div>
+
+      <div class="flex flex-wrap justify-end gap-2">
+        <button type="button" onclick="testRepoConnection()" class="px-3 py-2 rounded-xl bg-[#EAF5FF] text-[#172B4D] text-xs font-semibold">Tes Koneksi</button>
+        <button type="button" onclick="saveConfigAndSync()" class="px-4 py-2 rounded-xl bg-[#42A5F5] text-white text-xs font-semibold">Simpan & Sync</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DETAIL & QR -->
+  <div id="detailModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white rounded-2xl border border-blue-100 p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="detailTitle" class="font-bold text-base"></h3>
+        <button type="button" onclick="closeDetailModal()" class="text-slate-400 hover:text-slate-700 text-lg">✕</button>
+      </div>
+      <p id="detailMeta" class="text-xs text-slate-500"></p>
+      <p id="detailDesc" class="text-sm text-slate-700"></p>
+      <div class="flex gap-2">
+        <input id="detailLink" type="text" readonly class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50" />
+        <button type="button" onclick="copyText(document.getElementById('detailLink').value)" class="px-3 py-2 rounded-xl bg-[#EAF5FF] text-xs font-semibold">Salin</button>
+      </div>
+      <div class="flex justify-center py-2">
+        <div id="qrBox"></div>
+      </div>
+      <div class="flex justify-between gap-2">
+        <a id="detailDownload" target="_blank" rel="noopener" class="flex-1 text-center py-2 rounded-xl bg-[#42A5F5] text-white text-xs font-semibold">Download</a>
+        <button type="button" id="detailUpdateBtn" class="px-4 py-2 rounded-xl border border-blue-200 text-xs font-semibold">Update File</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const MEM_STORE = {};
+    const safeGet = (k) => { try { return localStorage.getItem(k); } catch { return MEM_STORE[k] ?? null; } };
+    const safeSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} MEM_STORE[k] = v; };
+    const safeDel = (k) => { try { localStorage.removeItem(k); } catch {} delete MEM_STORE[k]; };
+
+    const DEFAULT_CFG = {
+      owner: "HawiyaModz",
+      repo: "UploadFile-Any",
+      branch: "main",
+      folder: "files",
+      token: ""
+    };
+
+    let files = [];
+    let editingFile = null;
+
+    function getCfg() {
+      try {
+        const parsed = JSON.parse(safeGet("pf_cfg") || "null");
+        return { ...DEFAULT_CFG, ...(parsed || {}) };
+      } catch {
+        return { ...DEFAULT_CFG };
+      }
+    }
+
+    function togglePass() {
+      const el = document.getElementById("loginPass");
+      el.type = el.type === "password" ? "text" : "password";
+    }
+
+    function doLogin() {
+      const u = (document.getElementById("loginUser").value || "").trim();
+      const p = (document.getElementById("loginPass").value || "").trim();
+      const err = document.getElementById("loginError");
+      if (u === "Jay" && p === "Jay") {
+        safeSet("pf_auth", "1");
+        err.classList.add("hidden");
+        showApp();
+      } else {
+        err.textContent = "Username atau password tidak valid.";
+        err.classList.remove("hidden");
+      }
+    }
+
+    function doLogout() {
+      safeDel("pf_auth");
+      document.getElementById("appShell").classList.add("hidden");
+      document.getElementById("loginGate").classList.remove("hidden");
+    }
+
+    function showApp() {
+      document.getElementById("loginGate").classList.add("hidden");
+      document.getElementById("appShell").classList.remove("hidden");
+      const cfg = getCfg();
+      document.getElementById("cfgOwner").value = cfg.owner;
+      document.getElementById("cfgRepo").value = cfg.repo;
+      document.getElementById("cfgBranch").value = cfg.branch;
+      document.getElementById("cfgFolder").value = cfg.folder;
+      document.getElementById("cfgToken").value = cfg.token;
+      syncFromServer(false);
+    }
+
+    function setBanner(msg, isError = false) {
+      const el = document.getElementById("statusBanner");
+      el.textContent = msg;
+      el.className = `text-xs px-4 py-2.5 rounded-xl border ${
+        isError ? "bg-red-50 border-red-200 text-red-700" : "bg-[#EAF5FF] border-blue-200 text-[#172B4D]"
+      }`;
+      el.classList.remove("hidden");
+    }
+
+    async function syncFromServer(showToast = true) {
+      const cfg = getCfg();
+      const qs = new URLSearchParams({ owner: cfg.owner, repo: cfg.repo, branch: cfg.branch });
+      try {
+        const res = await fetch(`/api/sync?${qs.toString()}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(`${res.status}: ${data.error || "Sync gagal"}`);
+        files = Array.isArray(data.files) ? data.files : [];
+        safeSet("pf_files_cache", JSON.stringify(files));
+        document.getElementById("syncBadge").textContent = `Repo: ${cfg.owner}/${cfg.repo}@${cfg.branch}`;
+        renderFiles();
+        if (showToast) setBanner(`Sinkronisasi berhasil (${files.length} file).`);
+      } catch (err) {
+        try {
+          files = JSON.parse(safeGet("pf_files_cache") || "[]");
+        } catch {
+          files = [];
+        }
+        renderFiles();
+        if (showToast) setBanner(`Sync server gagal (${err.message}). Menampilkan cache lokal.`, true);
+      }
+    }
+
+    function renderFiles() {
+      const q = (document.getElementById("searchInput").value || "").toLowerCase().trim();
+      const cat = document.getElementById("categoryFilter").value;
+      const grid = document.getElementById("fileGrid");
+
+      const list = files.filter((f) => {
+        const matchCat = cat === "ALL" || f.category === cat;
+        const matchQ = !q || `${f.name} ${f.filename} ${f.version || ""}`.toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+
+      if (!list.length) {
+        grid.innerHTML = `<div class="col-span-full text-center py-12 text-sm text-slate-500 bg-white rounded-2xl border border-slate-100">Belum ada file yang cocok.</div>`;
+        return;
+      }
+
+      grid.innerHTML = list.map((f) => `
+        <div class="bg-white rounded-2xl border border-blue-100 p-4 flex flex-col justify-between gap-3">
+          <div class="space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#EAF5FF] text-[#1E88E5]">${escapeHtml(f.category || "File")}</span>
+              <span class="text-[11px] text-slate-400">${escapeHtml(f.version || "v1.0")}</span>
+            </div>
+            <h3 class="font-bold text-sm truncate">${escapeHtml(f.name || f.filename)}</h3>
+            <p class="text-xs text-slate-500 line-clamp-2">${escapeHtml(f.description || "-")}</p>
+          </div>
+          <div class="flex items-center gap-2 pt-2 border-t border-slate-100">
+            <button type="button" onclick='openDetail(${JSON.stringify(f.id)})' class="flex-1 py-1.5 rounded-xl bg-[#EAF5FF] text-[#172B4D] text-xs font-semibold">Detail & QR</button>
+            <button type="button" onclick='openUploadModal(${JSON.stringify(f.id)})' class="px-3 py-1.5 rounded-xl border border-blue-200 text-xs font-semibold">Update</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function openUploadModal(fileId) {
+      editingFile = fileId ? files.find((x) => x.id === fileId) || null : null;
+      document.getElementById("fileInput").value = "";
+      document.getElementById("uploadLog").classList.add("hidden");
+
+      if (editingFile) {
+        document.getElementById("uploadModalTitle").textContent = "Update File (Tautan Tetap)";
+        document.getElementById("uploadModalSub").textContent = "Isi file diganti di path yang sama tanpa mengubah direct link.";
+        document.getElementById("fixedLinkBox").classList.remove("hidden");
+        document.getElementById("fixedLinkInput").value = editingFile.url || "";
+        document.getElementById("pickedLabel").textContent = `Target: ${editingFile.filename}`;
+        document.getElementById("fileNameInput").value = editingFile.name || "";
+        document.getElementById("fileVersionInput").value = editingFile.version || "v1.0";
+        document.getElementById("fileCategoryInput").value = editingFile.category || "APK";
+        document.getElementById("fileDescInput").value = editingFile.description || "";
+        document.getElementById("submitUploadBtn").textContent = "Simpan Update";
+      } else {
+        document.getElementById("uploadModalTitle").textContent = "Upload File Baru";
+        document.getElementById("uploadModalSub").textContent = "Simpan permanen via Vercel /api/upload & manifest.json";
+        document.getElementById("fixedLinkBox").classList.add("hidden");
+        document.getElementById("pickedLabel").textContent = "Pilih File / APK";
+        document.getElementById("fileNameInput").value = "";
+        document.getElementById("fileVersionInput").value = "v1.0";
+        document.getElementById("fileCategoryInput").value = "APK";
+        document.getElementById("fileDescInput").value = "";
+        document.getElementById("submitUploadBtn").textContent = "Upload File";
+      }
+      document.getElementById("uploadModal").classList.remove("hidden");
+    }
+
+    function closeUploadModal() {
+      document.getElementById("uploadModal").classList.add("hidden");
+    }
+
+    function onFilePicked() {
+      const file = document.getElementById("fileInput").files[0];
+      if (!file) return;
+      document.getElementById("pickedLabel").textContent = `${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB)`;
+      if (!editingFile && !document.getElementById("fileNameInput").value) {
+        document.getElementById("fileNameInput").value = file.name.replace(/\.[^.]+$/, "");
+      }
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = String(reader.result || "");
+          resolve(result.split(",")[1] || "");
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function submitUpload() {
+      const cfg = getCfg();
+      const transport = document.getElementById("uploadTransport").value;
+      const file = document.getElementById("fileInput").files[0];
+      const logEl = document.getElementById("uploadLog");
+      const btn = document.getElementById("submitUploadBtn");
+
+      if (!file) {
+        logEl.textContent = "Pilih file terlebih dahulu.";
+        logEl.classList.remove("hidden");
+        return;
+      }
+
+      btn.disabled = true;
+      logEl.textContent = "Mengunggah...";
+      logEl.classList.remove("hidden");
+
+      try {
+        const base64Content = await fileToBase64(file);
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+        const path = editingFile ? editingFile.path : `${cfg.folder}/${Date.now()}_${safeName}`;
+        const rawUrl = `https://raw.githubusercontent.com/${cfg.owner}/${cfg.repo}/${cfg.branch}/${path}`;
+
+        const entry = {
+          id: editingFile ? editingFile.id : `file_${Date.now()}`,
+          name: (document.getElementById("fileNameInput").value || file.name).trim(),
+          filename: editingFile ? editingFile.filename : safeName,
+          path,
+          url: editingFile ? editingFile.url : rawUrl,
+          size: file.size,
+          version: (document.getElementById("fileVersionInput").value || "v1.0").trim(),
+          category: document.getElementById("fileCategoryInput").value,
+          description: (document.getElementById("fileDescInput").value || "").trim()
+        };
+
+        if (transport === "demo") {
+          const idx = files.findIndex((x) => x.id === entry.id);
+          if (idx >= 0) files[idx] = entry; else files.unshift(entry);
+          safeSet("pf_files_cache", JSON.stringify(files));
+          renderFiles();
+          closeUploadModal();
+          setBanner("Tersimpan di Mode Demo Lokal.");
+          return;
+        }
+
+        if (transport === "direct") {
+          const pat = (cfg.token || "").trim();
+          if (!pat) throw new Error("PAT kosong. Isi di menu GitHub & Vercel atau gunakan Server Vercel (/api/upload).");
+          const apiUrl = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${path}`;
+          const putRes = await fetch(apiUrl, {
+            method: "PUT",
+            headers: {
+              Authorization: `Bearer ${pat}`,
+              Accept: "application/vnd.github+json",
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              message: `${editingFile ? "update" : "upload"} ${path}`,
+              content: base64Content,
+              branch: cfg.branch
+            })
+          });
+          const putJson = await putRes.json().catch(() => ({}));
+          if (!putRes.ok) throw new Error(`GitHub ${putRes.status}: ${putJson.message || "Gagal"}`);
+          const idx = files.findIndex((x) => x.id === entry.id);
+          if (idx >= 0) files[idx] = entry; else files.unshift(entry);
+          renderFiles();
+          closeUploadModal();
+          setBanner("Upload Direct GitHub berhasil.");
+          return;
+        }
+
+        const res = await fetch("/api/upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            owner: cfg.owner,
+            repo: cfg.repo,
+            branch: cfg.branch,
+            path,
+            base64Content,
+            mode: editingFile ? "update" : "create",
+            entry
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(`API ${res.status}: ${data.error || "Upload gagal"}`);
+
+        files = Array.isArray(data.files) ? data.files : files;
+        safeSet("pf_files_cache", JSON.stringify(files));
+        renderFiles();
+        closeUploadModal();
+        setBanner(editingFile ? "File diperbarui dengan tautan tetap." : "Upload berhasil & tersimpan permanen.");
+      } catch (err) {
+        logEl.textContent = `Gagal: ${err.message}`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function openConfigModal() {
+      document.getElementById("cfgTestResult").classList.add("hidden");
+      document.getElementById("configModal").classList.remove("hidden");
+    }
+
+    function closeConfigModal() {
+      document.getElementById("configModal").classList.add("hidden");
+    }
+
+    function saveConfigAndSync() {
+      const cfg = {
+        owner: (document.getElementById("cfgOwner").value || "").trim(),
+        repo: (document.getElementById("cfgRepo").value || "").trim(),
+        branch: (document.getElementById("cfgBranch").value || "main").trim(),
+        folder: (document.getElementById("cfgFolder").value || "files").trim().replace(/^\/+|\/+$/g, ""),
+        token: (document.getElementById("cfgToken").value || "").trim()
+      };
+      safeSet("pf_cfg", JSON.stringify(cfg));
+      closeConfigModal();
+      syncFromServer(true);
+    }
+
+    async function testRepoConnection() {
+      const out = document.getElementById("cfgTestResult");
+      out.classList.remove("hidden");
+      out.textContent = "Menguji /api/sync...";
+      const owner = (document.getElementById("cfgOwner").value || "").trim();
+      const repo = (document.getElementById("cfgRepo").value || "").trim();
+      const branch = (document.getElementById("cfgBranch").value || "main").trim();
+      try {
+        const res = await fetch(`/api/sync?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(repo)}&branch=${encodeURIComponent(branch)}`);
+        const data = await res.json().catch(() => ({}));
+        out.textContent = res.ok
+          ? `OK (${res.status}) — manifest ada: ${data.exists}, jumlah file: ${(data.files || []).length}`
+          : `Error (${res.status}) — ${data.error || "Gagal"}`;
+      } catch (err) {
+        out.textContent = `Error jaringan: ${err.message}`;
+      }
+    }
+
+    function openDetail(id) {
+      const f = files.find((x) => x.id === id);
+      if (!f) return;
+      document.getElementById("detailTitle").textContent = f.name || f.filename;
+      document.getElementById("detailMeta").textContent = `${f.category || "File"} • ${f.version || "v1.0"}`;
+      document.getElementById("detailDesc").textContent = f.description || "-";
+      document.getElementById("detailLink").value = f.url || "";
+      document.getElementById("detailDownload").href = f.url || "#";
+      document.getElementById("detailUpdateBtn").onclick = () => {
+        closeDetailModal();
+        openUploadModal(f.id);
+      };
+      const qrBox = document.getElementById("qrBox");
+      qrBox.innerHTML = "";
+      if (window.QRCode && f.url) {
+        new QRCode(qrBox, { text: f.url, width: 148, height: 148 });
+      }
+      document.getElementById("detailModal").classList.remove("hidden");
+    }
+
+    function closeDetailModal() {
+      document.getElementById("detailModal").classList.add("hidden");
+    }
+
+    function copyText(t) {
+      if (navigator.clipboard) navigator.clipboard.writeText(t).catch(() => {});
+      setBanner("Tautan disalin.");
+    }
+
+    function escapeHtml(s) {
+      return String(s || "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !document.getElementById("loginGate").classList.contains("hidden")) {
+        doLogin();
+      }
+    });
+
+    if (safeGet("pf_auth") === "1") {
+      showApp();
+    }
+  </script>
+</body>
+</html>
